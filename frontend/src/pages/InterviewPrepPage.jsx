@@ -4,6 +4,7 @@ import api from '../services/api';
 export default function InterviewPrepPage() {
   const [role, setRole] = useState('Software Engineer');
   const [questions, setQuestions] = useState([]);
+  const [message, setMessage] = useState('');
 
   const load = useCallback(() => {
     api.get('/interview/questions', { params: { role } }).then((res) => setQuestions(res.data));
@@ -19,14 +20,19 @@ export default function InterviewPrepPage() {
   };
 
   const bookmark = async (questionId) => {
-    await api.post('/interview/bookmarks', { question_id: questionId });
-    alert('Bookmarked');
+    try {
+      await api.post('/interview/bookmarks', { question_id: questionId });
+      setMessage('Question bookmarked successfully.');
+    } catch (error) {
+      setMessage(error.response?.data?.message || 'Unable to bookmark question.');
+    }
   };
 
   return (
     <main className="page">
       <h2>AI Interview Preparation</h2>
       <section className="card">
+        {message && <p>{message}</p>}
         <div className="row">
           <select value={role} onChange={(e) => setRole(e.target.value)}>
             <option>Software Engineer</option>
