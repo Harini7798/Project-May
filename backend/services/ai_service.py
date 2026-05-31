@@ -41,6 +41,7 @@ class AIService:
         prompt = (
             "Analyze this resume text and return strict JSON with keys: "
             "score (0-100 number), suggestions (array), missing_skills (array).\n\n"
+            # Limit payload size to control token usage and API latency/cost.
             f"Resume:\n{text[:current_app.config['RESUME_MAX_CHARS']]}"
         )
         try:
