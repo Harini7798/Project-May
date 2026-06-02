@@ -1,0 +1,40 @@
+{
+  "name": "ragbot",
+  "version": "1.0.0",
+  "description": "RagBot — Local RAG chatbot powered by Ollama + ChromaDB + Telegram",
+  "type": "module",
+  "main": "src/gateway/server.js",
+  "scripts": {
+    "start": "node src/gateway/server.js",
+    "dev": "nodemon src/gateway/server.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "ingest": "node scripts/ingest-cli.js"
+  },
+  "jest": {
+    "extensionsToTreatAsEsm": [
+      ".js"
+    ],
+    "transform": {}
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "axios": "latest",
+    "better-sqlite3": "latest",
+    "chromadb": "latest",
+    "dotenv": "^16.0.0",
+    "express": "^4.18.2",
+    "mammoth": "latest",
+    "multer": "latest",
+    "node-telegram-bot-api": "^0.63.0",
+    "pdf-parse": "latest",
+    "playwright": "latest",
+    "uuid": "latest"
+  },
+  "devDependencies": {
+    "jest": "latest",
+    "nodemon": "latest"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
