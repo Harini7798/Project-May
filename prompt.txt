@@ -1,0 +1,218 @@
+# 🦞 Project Kickoff: OpenClaw-Style RAG Chatbot (Node.js)
+
+## Project Overview
+Build a RAG (Retrieval-Augmented Generation) chatbot inspired by OpenClaw (formerly ClawdBot).
+The system runs as a persistent background daemon on a laptop and is accessible via a Telegram
+Bot on mobile. Built entirely in JavaScript/Node.js wherever possible.
+
+---
+
+## Tech Stack
+
+- **Runtime:** Node.js v22+
+- **Framework:** Express.js (REST gateway)
+- **LLM:** Anthropic Claude API (@anthropic-ai/sdk)
+- **Embeddings:** Ollama (nomic-embed-text) via HTTP — local & free
+- **Vector DB:** ChromaDB via chromadb npm client (local, persistent)
+- **RAG:** Custom pipeline using langchain/langgraphjs OR manual chunking + chroma
+- **Mobile Channel:** Telegram Bot (node-telegram-bot-api)
+- **Tunneling:** Cloudflare Tunnel (exposes local server to internet)
+- **Memory:** better-sqlite3 for conversation history + .md files for long-term memory
+- **Agent Tools:** fs (built-in), child_process (sandboxed shell), Playwright (browser)
+- **Package Manager:** npm
+- **Process Manager:** PM2 (keeps daemon alive, auto-restarts)
+
+---
+
+## Project Structure to Scaffold
+
+Please generate the following folder/file structure and stub out every file:
+
+openclaw-rag/
+├── README.md
+├── .env.example
+├── .gitignore
+├── package.json                        # All dependencies listed
+│
+├── src/
+│   │
+│   ├── gateway/                        # Express server — main entry point
+│   │   ├── server.js                   # App init, middleware, route mounting, startup
+│   │   ├── config.js                   # Load & validate env vars (dotenv)
+│   │   └── routes/
+│   │       ├── chat.js                 # POST /chat
+│   │       ├── ingest.js               # POST /ingest — upload & embed documents
+│   │       └── health.js               # GET /health
+│   │
+│   ├── rag/                            # RAG pipeline
+│   │   ├── ingestion.js                # Load files, chunk text, embed, store in Chroma
+│   │   ├── retriever.js                # Similarity search, return top-k chunks
+│   │   ├── embeddings.js               # Call Ollama embed endpoint
+│   │   └── vectorstore.js              # ChromaDB client init + collection management
+│   │
+│   ├── llm/                            # LLM abstraction
+│   │   ├── claudeClient.js             # Anthropic SDK wrapper w/ streaming + retry
+│   │   ├── ollamaClient.js             # Ollama local inference wrapper
+│   │   └── router.js                   # Switch between Claude / Ollama via config
+│   │
+│   ├── agent/                          # Agentic tool use
+│   │   ├── executor.js                 # Parse tool calls from LLM, run them, loop
+│   │   ├── prompts.js                  # System prompt templates
+│   │   └── tools/
+│   │       ├── filesystem.js           # Read/write files (sandboxed to /agent_workspace)
+│   │       ├── shell.js                # Run shell commands (allowlist only)
+│   │       └── browser.js              # Playwright headless browser automation
+│   │
+│   ├── memory/                         # Conversation + long-term memory
+│   │   ├── session.js                  # SQLite short-term chat history (last 20 msgs)
+│   │   └── longterm.js                 # Markdown file-based persistent memory
+│   │
+│   └── channels/
+│       └── telegram/
+│           ├── bot.js                  # Bot init, command registration
+│           ├── handlers.js             # Message handlers → calls /chat internally
+│           └── formatter.js            # Format LLM response for Telegram markdown
+│
+├── daemon/
+│   ├── ecosystem.config.js             # PM2 config — runs server + telegram bot
+│   ├── start.sh                        # npm install + pm2 start
+│   └── stop.sh                         # pm2 stop all
+│
+├── agent_workspace/                    # Sandboxed dir for agent file ops
+│   └── .gitkeep
+│
+├── docs/                               # Drop documents here for ingestion
+│   └── .gitkeep
+│
+└── tests/
+    ├── rag.test.js
+    ├── agent.test.js
+    └── gateway.test.js
+
+---
+
+## package.json — Dependencies to Include
+
+{
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "chromadb": "latest",
+    "express": "^4.18.2",
+    "dotenv": "^16.0.0",
+    "better-sqlite3": "latest",
+    "node-telegram-bot-api": "latest",
+    "playwright": "latest",
+    "pdf-parse": "latest",
+    "mammoth": "latest",
+    "multer": "latest",
+    "pm2": "latest",
+    "axios": "latest",
+    "uuid": "latest"
+  },
+  "devDependencies": {
+    "jest": "latest",
+    "nodemon": "latest"
+  }
+}
+
+---
+
+## Key Requirements Per Module
+
+### src/gateway/server.js
+- Express app with JSON body parser + multer for file uploads
+- On startup: init ChromaDB collection, load embedding model, start Telegram bot
+- Auth middleware — check x-api-key header against API_SECRET_KEY env var
+- Error handling middleware at the bottom
+
+### src/rag/ingestion.js
+- Accept file path (PDF, .txt, .md, .docx)
+- PDF → pdf-parse, DOCX → mammoth, others → fs.readFile
+- Chunk with sliding window (chunkSize=512 tokens, overlap=50)
+- Embed each chunk via Ollama, upsert into ChromaDB collection "knowledge_base"
+
+### src/rag/retriever.js
+- Query embedding → Ollama
+- ChromaDB similarity search, top k=5
+- Filter results below score threshold 0.75
+- Return array of { text, metadata, score }
+
+### src/llm/claudeClient.js
+- Use @anthropic-ai/sdk
+- Support both streaming and non-streaming responses
+- Accept systemPrompt, messages array, optional tools array
+- Exponential backoff on rate limit errors (429)
+
+### src/agent/executor.js
+- After LLM responds, check for tool call blocks
+- Execute the matching tool from /tools/
+- Append tool result to messages and call LLM again
+- Hard limit: max 5 tool call iterations per request
+
+### src/memory/session.js
+- SQLite table: sessions(session_id, role, content, timestamp)
+- getHistory(session_id) → last 20 messages
+- addMessage(session_id, role, content)
+- Auto-delete sessions inactive for 24h (run cleanup on startup)
+
+### src/channels/telegram/handlers.js
+- /start → greeting message
+- /ingest → user sends a file, bot saves it and calls ingest pipeline
+- /clear → wipe session memory for this chat_id
+- Any text message → POST to internal Express /chat with session_id = chat_id
+
+---
+
+## .env.example
+
+# LLM
+ANTHROPIC_API_KEY=your_key_here
+LLM_PROVIDER=claude         # or "ollama"
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.2
+
+# Embeddings
+OLLAMA_EMBED_MODEL=nomic-embed-text
+
+# Telegram
+TELEGRAM_BOT_TOKEN=your_bot_token_here
+
+# Gateway
+PORT=18789
+API_SECRET_KEY=change_me_to_a_random_string
+
+# ChromaDB
+CHROMA_HOST=localhost
+CHROMA_PORT=8000
+
+# Agent
+AGENT_WORKSPACE=./agent_workspace
+SHELL_ALLOWLIST=ls,pwd,echo,cat,node
+
+---
+
+## Implementation Notes for the AI
+
+1. Use ES modules (type: "module" in package.json) throughout
+2. All async functions should use async/await, no raw .then() chains
+3. Every module should export a clean interface — no god files
+4. Add JSDoc comments to every exported function
+5. No TypeScript — plain JS only
+6. Console.log is fine for now, no need for a logging library
+7. Keep each file under 150 lines — split if it gets longer
+8. The Telegram bot and Express server run in the same Node process, started together via PM2
+9. ChromaDB runs as a separate local process (user will start it manually with `chroma run`)
+10. Do not add authentication complexity beyond the API key header check for now
+
+---
+
+## First Step
+
+Start by scaffolding the full folder structure with all stub files, then implement in this order:
+1. src/gateway/server.js + config.js — get Express running on port 18789
+2. src/rag/embeddings.js + vectorstore.js — connect to Ollama + ChromaDB
+3. src/rag/ingestion.js + retriever.js — full RAG pipeline
+4. src/llm/claudeClient.js — Claude integration
+5. src/memory/session.js — SQLite memory
+6. src/channels/telegram/ — Telegram bot
+7. src/agent/ — tool use layer last
