@@ -1,0 +1,71 @@
+Project Overview: RagBot
+
+Description
+RagBot is a local Retrieval-Augmented Generation (RAG) assistant that runs on a Windows PC and can be used from Telegram or from a built-in web UI. It combines a chat agent, document ingestion, local memory, and tool use so it can answer questions from uploaded knowledge base content and perform PC tasks such as file access, browser reading, screenshots, search, and PowerShell commands.
+
+Tech Stack
+1. Runtime and language: Node.js 22+ with modern JavaScript ES modules.
+2. Web server: Express for the API gateway and static frontend hosting.
+3. LLM layer: Anthropic Claude or Ollama, selected by environment variable.
+4. Embeddings: Ollama embedding model, defaulting to nomic-embed-text.
+5. Vector database: ChromaDB for document chunk storage and similarity search.
+6. Short-term memory: SQLite via better-sqlite3 for per-session conversation history.
+7. Long-term memory: Markdown file stored under data/memory.md.
+8. Telegram integration: node-telegram-bot-api with polling mode.
+9. Document parsing: pdf-parse and mammoth for PDF and DOCX ingestion.
+10. Browser automation: Playwright for web page reading and screenshots.
+11. HTTP client: axios for LLM and internal API calls.
+12. File uploads: multer for receiving files through the API.
+13. Process management: PM2 for daemon deployment.
+14. Testing: Jest.
+
+How It Works
+1. Startup:
+   - src/gateway/server.js loads configuration from environment variables.
+   - ChromaDB is initialized.
+   - SQLite session storage is initialized.
+   - Telegram bot polling starts if TELEGRAM_BOT_TOKEN is set.
+   - Express serves the API and the static web UI.
+
+2. Chat pipeline:
+   - A user sends a message through Telegram or the web UI.
+   - The request reaches POST /chat.
+   - The system retrieves relevant document chunks from ChromaDB using the query embedding.
+   - The session history is loaded from SQLite.
+   - The long-term memory markdown file is read.
+   - A system prompt is built from the retrieved context, user memory, and agent instructions.
+   - The LLM is called through src/llm/router.js, which routes to Claude or Ollama.
+   - If the model requests a tool, the agent executor runs the tool and sends the result back into the loop.
+   - The final answer is returned to the caller.
+   - The conversation turn is saved to SQLite, and a background memory update writes durable facts to data/memory.md.
+
+3. Document ingestion pipeline:
+   - Files can be uploaded through POST /ingest, the web UI, the Telegram /ingest flow, or the CLI script.
+   - PDF, TXT, MD, and DOCX files are parsed into text.
+   - The text is split into overlapping chunks.
+   - Each chunk is embedded with Ollama.
+   - The chunk text, embeddings, and metadata are upserted into ChromaDB.
+   - Plain text and code files are usually returned as readable previews instead of going through the full RAG chunking path.
+   - Images are accepted by the API but handled as metadata-only uploads.
+
+4. Tool-use pipeline:
+   - The agent prompt gives the model access to tools such as shell, filesystem, browser, screenshot, search_files, and system_info.
+   - If the model emits tool calls, src/agent/executor.js dispatches them to the corresponding local implementation.
+   - Tool results are fed back into the LLM loop until the model produces a final answer or the iteration limit is reached.
+
+Main Entry Points
+1. src/gateway/server.js: application startup and Express server.
+2. src/gateway/routes/chat.js: chat request handling.
+3. src/rag/ingestion.js: document parsing, chunking, embedding, and storage.
+4. src/rag/retriever.js: similarity search for relevant context.
+5. src/agent/executor.js: tool-calling loop.
+6. src/channels/telegram/bot.js: Telegram bot startup and command handling.
+
+Operational Notes
+1. The app expects API_SECRET_KEY in the environment for protected routes.
+2. Claude mode requires ANTHROPIC_API_KEY.
+3. Ollama mode uses the local Ollama server and embedding model.
+4. ChromaDB is expected to run separately on localhost by default.
+5. Session history is capped and stale sessions are cleaned up on startup.
+
+In short, RagBot is a local assistant platform that turns your laptop into a searchable knowledge base plus tool-using agent, with Telegram and web access on top.
