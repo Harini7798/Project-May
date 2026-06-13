@@ -136,6 +136,4 @@ ragbot/
 └── tests/
 ```
 
-## License
-
-MIT
+.
